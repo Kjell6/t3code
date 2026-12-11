@@ -37,8 +37,8 @@ handoff() {
   local message="Das automatische Frontend-Update dieses Forks auf T3 Code $version ist hängen geblieben: $1
 
 Bring den Branch glass auf den Tag $tag, wie in docs/user/custom-frontends.md unter \"Keep your fork up to date\" beschrieben. Läuft schon ein Rebase, setz ihn fort statt neu anzufangen. Behalte die Absicht der Fork-Änderungen (custom/README.md) und übernimm die neuen APIs von upstream. Danach: vp i, vp run --filter @t3tools/web typecheck, custom/build.sh (T3 Code lädt das neue Frontend dann von selbst), git push --force-with-lease origin glass. Pushe nie nach upstream. Das Log steht in ~/.t3/fork-frontend/update.log. Sag am Ende kurz auf Deutsch, welche Konflikte du gelöst hast."
-  if ! t3 thread start "$repo" "${agent[@]}" --title "Frontend-Update auf $version" "$message"; then
-    t3 project add "$repo" && t3 thread start "$repo" "${agent[@]}" --title "Frontend-Update auf $version" "$message"
+  if ! t3 thread start "${agent[@]}" --title "Frontend-Update auf $version" "$repo" "$message"; then
+    t3 project add "$repo" && t3 thread start "${agent[@]}" --title "Frontend-Update auf $version" "$repo" "$message"
   fi && touch "$marker" && echo "agent started"
   exit 1
 }
