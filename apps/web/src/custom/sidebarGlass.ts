@@ -3,20 +3,13 @@
  * helper (custom/sidebar-glass) captures the wallpaper through the local server's terminal, under
  * T3 Code's own Screen Recording permission. See custom/README.md.
  */
-import { WS_METHODS } from "@t3tools/contracts";
-import { createEnvironmentRpcCommand, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-
-import { connectionAtomRuntime } from "../connection/runtime";
 import { observeResize } from "../lib/observeResize";
-import { appAtomRegistry } from "../rpc/atomRegistry";
-import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
-import { terminalEnvironment } from "../state/terminal";
 
+import { localEnvironmentId, readHostFile, runInServerShell } from "./serverShell";
 import "./sidebarGlass.css";
 
 const HELPER = "~/.t3/sidebar-glass/capture";
 const OUTPUT = "~/.t3/sidebar-glass/strip.json";
-const THREAD_ID = "custom-sidebar-glass";
 const STORAGE_KEY = "custom:sidebar-glass:last";
 const REFRESH_MS = 60_000;
 const WAKE_GAP_MS = 90_000;
@@ -24,12 +17,6 @@ const MOVE_POLL_MS = 1_000;
 const SETTLE_MS = 400;
 const RESULT_TIMEOUT_MS = 15_000;
 
-const readFile = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "custom:sidebar-glass:read",
-  tag: WS_METHODS.projectsReadFile,
-});
-
-const quiet = { reportFailure: false, reportDefect: false } as const;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function applyImage(jpegBase64: string) {
@@ -54,22 +41,14 @@ function sidebarScreenRect(): [number, number, number, number] | null {
   ];
 }
 
-async function readResult(environmentId: string, seq: string): Promise<string | null> {
+async function readResult(seq: string): Promise<string | null> {
   const deadline = Date.now() + RESULT_TIMEOUT_MS;
   while (Date.now() < deadline) {
     await sleep(250);
-    const result = await runAtomCommand(
-      appAtomRegistry,
-      readFile,
-      { environmentId, input: { cwd: "/", relativePath: OUTPUT, allowMissing: true } } as never,
-      quiet,
-    );
-    if (result._tag !== "Success") continue;
+    const contents = await readHostFile(OUTPUT);
+    if (contents === null) continue;
     try {
-      const parsed = JSON.parse((result.value as { contents: string }).contents) as {
-        seq?: string;
-        jpeg?: string;
-      };
+      const parsed = JSON.parse(contents) as { seq?: string; jpeg?: string };
       if (parsed.seq === seq && parsed.jpeg) return parsed.jpeg;
     } catch {
       // Not written yet.
@@ -87,40 +66,19 @@ async function capture(): Promise<void> {
     pending = true;
     return;
   }
-  const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
   const rect = sidebarScreenRect();
-  if (!environmentId || !rect) return;
+  if (!localEnvironmentId() || !rect) return;
   running = true;
   const seq = `${Date.now()}-${++seqCounter}`;
-  const terminalId = `capture-${seq}`;
-  const session = { threadId: THREAD_ID, terminalId };
   try {
-    const opened = await runAtomCommand(
-      appAtomRegistry,
-      terminalEnvironment.open,
-      { environmentId, input: { ...session, cwd: "/", cols: 200, rows: 4 } } as never,
-      quiet,
-    );
-    if (opened._tag !== "Success") return;
-    // A leading space and no HISTFILE keep the user's shell history clean.
-    const command = ` unset HISTFILE; ${HELPER} ${rect.join(" ")} ${seq} ${OUTPUT}; exit\r`;
-    await runAtomCommand(
-      appAtomRegistry,
-      terminalEnvironment.write,
-      { environmentId, input: { ...session, data: command } } as never,
-      quiet,
-    );
-    const jpeg = await readResult(environmentId, seq);
+    const close = await runInServerShell("glass", `${HELPER} ${rect.join(" ")} ${seq} ${OUTPUT}`);
+    if (!close) return;
+    const jpeg = await readResult(seq);
     if (jpeg) {
       applyImage(jpeg);
       localStorage.setItem(STORAGE_KEY, jpeg);
     }
-    await runAtomCommand(
-      appAtomRegistry,
-      terminalEnvironment.close,
-      { environmentId, input: session } as never,
-      quiet,
-    );
+    await close();
   } finally {
     running = false;
     if (pending) {
@@ -147,7 +105,7 @@ export function startSidebarGlass(): void {
 
   // Start once the sidebar and the local environment are there.
   const boot = setInterval(() => {
-    if (sidebarScreenRect() && appAtomRegistry.get(localEnvironmentIdAtom)) {
+    if (sidebarScreenRect() && localEnvironmentId()) {
       clearInterval(boot);
       void capture();
     }
