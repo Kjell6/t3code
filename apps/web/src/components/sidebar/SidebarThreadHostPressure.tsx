@@ -25,7 +25,8 @@ function useThreadHostPressureNote(environmentId: EnvironmentId, threadId: Threa
     environmentPresentations.presentationsAtom,
     (presentations) => presentations.get(environmentId)?.connection.phase === "connected",
   );
-  if (agent === null || !connected) return null;
+  // Fork-only: CPU overload notes are hidden (custom/hostPressure.ts).
+  if (agent === null || !connected || rankedBy === "cpu") return null;
   const usage = hostPressureAgentUsage(gt, agent, rankedBy);
   return rankedBy === "memory"
     ? gt`Using ${{ usage }} while this machine is low on memory. Stopping it helps the rest.`

@@ -30,6 +30,7 @@ import { useForceStopThread } from "../chat/useForceStopThread";
 import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { HIDDEN_HOST_PRESSURE_KINDS } from "../../custom/hostPressure";
 
 type GT = ReturnType<typeof useGT>;
 type Strained = {
@@ -56,7 +57,9 @@ export const SidebarHostPressureWarning = memo(function SidebarHostPressureWarni
     // A disconnected machine's last sample is stale, not a current warning.
     const connected = presentations.get(environmentId)?.connection.phase === "connected";
     if (!connected || pressure === undefined) return [];
-    const kinds = shownHostPressureKinds(dismissals, { environmentId, pressure }, now);
+    const kinds = shownHostPressureKinds(dismissals, { environmentId, pressure }, now).filter(
+      (kind) => !HIDDEN_HOST_PRESSURE_KINDS.includes(kind),
+    );
     return kinds.length > 0
       ? [{ environmentId, label: config.environment.label, pressure, kinds }]
       : [];
