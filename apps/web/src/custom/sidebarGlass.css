@@ -1,0 +1,185 @@
+/* Sidebar glass (fork-only): the real wallpaper behind the sidebar, blurred.
+   sidebarGlass.ts sets --sidebar-glass-image from a live desktop capture.
+   One knob: --wallpaper-scrim. Lower = more wallpaper, higher = lighter. */
+[data-slot="sidebar-wrapper"] {
+  --wallpaper-scrim: 0.45;
+  background-color: transparent !important;
+  background-image:
+    linear-gradient(
+      rgb(250 250 250 / var(--wallpaper-scrim)),
+      rgb(250 250 250 / var(--wallpaper-scrim))
+    ),
+    var(--sidebar-glass-image, none);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+[data-app-sidebar] {
+  --sidebar: transparent;
+  --sidebar-border: transparent;
+  --sidebar-stage-fade: transparent;
+  --sidebar-foreground: #444c71;
+  --foreground: #444c71;
+  --muted-foreground: #444c71;
+  --sidebar-accent: rgb(255 255 255 / 0.28);
+  --sidebar-accent-foreground: #444c71;
+}
+
+[data-slot="sidebar"],
+[data-slot="sidebar-container"],
+[data-slot="sidebar-inner"] {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+
+/* sidebar-icons */
+[data-app-sidebar] svg {
+  color: #444c71;
+}
+
+/* Zeilen – Werte 1:1 aus Zen Browser (vertical-tabs.css / zen-theme.css):
+   aktiv = rgba(255,255,255,.85), Hover = 7 % Schwarz, Radius 10px */
+[data-app-sidebar] .group\/sidebar-row {
+  border-radius: 10px !important;
+}
+[data-app-sidebar] .bg-sidebar-row-active,
+[data-app-sidebar] .bg-sidebar-row-selected {
+  background-color: rgb(255 255 255 / 0.85) !important;
+  box-shadow: none !important;
+}
+[data-app-sidebar] .bg-sidebar-row-selected:not(.bg-sidebar-row-active) {
+  background-color: rgb(255 255 255 / 0.6) !important;
+}
+[data-app-sidebar] .hover\:bg-sidebar-row-hover:hover {
+  background-color: rgb(0 0 0 / 0.07) !important;
+}
+
+@media (min-width: 768px) {
+  [data-slot="sidebar-container"] {
+    border-right-width: 0 !important;
+    border-right-color: transparent !important;
+  }
+  [data-slot="sidebar-inset"] {
+    margin: 0 !important;
+    height: auto !important;
+    border-radius: 20px 0 0 20px;
+    border-left: 1px solid rgb(255 255 255 / 0.6);
+    box-shadow: -2px 0 18px rgb(40 50 140 / 0.12) !important;
+    overflow: hidden;
+  }
+}
+
+/* Sidebar-Typo: Titel kräftig dunkel, Meta (Projekt, Branch, Zeit) gedämpftes Blau statt Grau */
+[data-app-sidebar] {
+  --secondary-label: #535b8c;
+  --color-secondary-label: #535b8c;
+  --muted-foreground: #535b8c;
+  --color-muted-foreground: #535b8c;
+  --foreground: #262c58;
+  --color-foreground: #262c58;
+}
+[data-app-sidebar] .text-foreground,
+[data-app-sidebar] .text-foreground\/75,
+[data-app-sidebar] .text-foreground\/95,
+[data-app-sidebar] .text-secondary-label\/70,
+[data-app-sidebar] .text-sidebar-foreground {
+  color: #262c58 !important;
+}
+[data-app-sidebar] .text-secondary-label,
+[data-app-sidebar] .text-muted-foreground,
+[data-app-sidebar] .text-muted-foreground\/55,
+[data-app-sidebar] .text-muted-foreground\/65,
+[data-app-sidebar] .text-sidebar-muted-foreground,
+[data-app-sidebar] .text-sidebar-muted-foreground\/75 {
+  color: #535b8c !important;
+}
+
+/* Sidebar-Toggle in der Titelleiste an die Sidebar-Icons angleichen */
+[data-slot="sidebar-trigger"] {
+  color: #444c71 !important;
+  opacity: 1 !important;
+  background: transparent !important;
+}
+[data-slot="sidebar-trigger"]:hover {
+  background: rgb(0 0 0 / 0.07) !important;
+}
+[data-slot="sidebar-trigger"] svg {
+  color: #444c71 !important;
+}
+
+/* Mehr Luft zwischen den Chats */
+[data-app-sidebar] .group\/sidebar-row {
+  margin-block: 3px;
+}
+
+/* ===== DARK MODE (html.dark) – Werte aus Zen Dark gemessen ===== */
+html.dark [data-slot="sidebar-wrapper"] {
+  --wallpaper-scrim: 0.72;
+  background-image:
+    linear-gradient(rgb(20 22 32 / var(--wallpaper-scrim)), rgb(20 22 32 / var(--wallpaper-scrim))),
+    var(--sidebar-glass-image, none);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+html.dark [data-app-sidebar] {
+  --sidebar-foreground: #b8bfcd;
+  --foreground: #b8bfcd;
+  --color-foreground: #b8bfcd;
+  --muted-foreground: #8991ae;
+  --color-muted-foreground: #8991ae;
+  --secondary-label: #8991ae;
+  --color-secondary-label: #8991ae;
+}
+html.dark [data-app-sidebar] svg,
+html.dark [data-slot="sidebar-trigger"],
+html.dark [data-slot="sidebar-trigger"] svg {
+  color: #c3c4c5 !important;
+}
+html.dark [data-app-sidebar] .text-foreground,
+html.dark [data-app-sidebar] .text-foreground\/75,
+html.dark [data-app-sidebar] .text-foreground\/95,
+html.dark [data-app-sidebar] .text-secondary-label\/70,
+html.dark [data-app-sidebar] .text-sidebar-foreground {
+  color: #b8bfcd !important;
+}
+html.dark [data-app-sidebar] .text-secondary-label,
+html.dark [data-app-sidebar] .text-muted-foreground,
+html.dark [data-app-sidebar] .text-muted-foreground\/55,
+html.dark [data-app-sidebar] .text-muted-foreground\/65,
+html.dark [data-app-sidebar] .text-sidebar-muted-foreground,
+html.dark [data-app-sidebar] .text-sidebar-muted-foreground\/75 {
+  color: #8991ae !important;
+}
+html.dark [data-app-sidebar] .bg-sidebar-row-active,
+html.dark [data-app-sidebar] .bg-sidebar-row-selected {
+  background-color: rgb(255 255 255 / 0.16) !important;
+}
+html.dark [data-app-sidebar] .bg-sidebar-row-selected:not(.bg-sidebar-row-active) {
+  background-color: rgb(255 255 255 / 0.11) !important;
+}
+html.dark [data-app-sidebar] .hover\:bg-sidebar-row-hover:hover,
+html.dark [data-slot="sidebar-trigger"]:hover {
+  background-color: rgb(255 255 255 / 0.07) !important;
+}
+@media (min-width: 768px) {
+  html.dark [data-slot="sidebar-inset"] {
+    border-left: 1px solid rgb(255 255 255 / 0.08);
+    box-shadow: -2px 0 18px rgb(0 0 0 / 0.35) !important;
+  }
+}
+
+/* Draft-Chats (ungesendeter Entwurf): normale Hinterlegung wie in T3, aber fast deckend
+   hell-butter statt halbtransparentem Orange (das wird auf der blauen Sidebar braun) */
+[data-app-sidebar] .bg-warning\/4 {
+  background-color: rgb(255 216 135 / 0.45) !important;
+}
+[data-app-sidebar] .hover\:bg-warning\/8:hover {
+  background-color: rgb(255 216 135 / 0.58) !important;
+}
+html.dark [data-app-sidebar] .bg-warning\/4 {
+  background-color: rgb(112 92 44 / 0.55) !important;
+}
+html.dark [data-app-sidebar] .hover\:bg-warning\/8:hover {
+  background-color: rgb(128 104 48 / 0.65) !important;
+}
