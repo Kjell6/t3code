@@ -14,11 +14,13 @@ import { AppRoot } from "./AppRoot";
 import { preloadConnectOnboardingDialog } from "./components/cloud/ConnectOnboardingDialogHost";
 import { whenLocaleReady } from "./i18n/runtime";
 import { chunkLoadState } from "./lib/chunkReloadGuard";
+import { startSidebarGlass } from "./custom/sidebarGlass";
 
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
 
 const router = startAppServices();
+if (isElectron) startSidebarGlass();
 
 const cloudConfig = resolveCloudPublicConfig();
 const { clerkPublishableKey } = cloudConfig;
