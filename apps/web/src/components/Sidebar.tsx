@@ -4115,6 +4115,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 expanded: snoozedShelfExpanded,
                                 onToggle: toggleSnoozedShelf,
                               }}
+                              preview={{
+                                emptyLabel: gt`No snoozed threads`,
+                                items: snoozedThreads.map((thread) => ({
+                                  key: scopedThreadKey(
+                                    scopeThreadRef(thread.environmentId, thread.id),
+                                  ),
+                                  title: thread.title,
+                                  project:
+                                    projectDisplayNameByKey.get(
+                                      `${thread.environmentId}:${thread.projectId}`,
+                                    ) ?? null,
+                                  wake:
+                                    thread.snoozedUntil !== null
+                                      ? snoozeWakeLabel(
+                                          thread.snoozedUntil,
+                                          { now: new Date().toISOString() },
+                                          messages,
+                                        )
+                                      : null,
+                                  onSelect: () =>
+                                    navigateToThread(
+                                      scopeThreadRef(thread.environmentId, thread.id),
+                                    ),
+                                })),
+                              }}
                             />,
                           );
                           break;
