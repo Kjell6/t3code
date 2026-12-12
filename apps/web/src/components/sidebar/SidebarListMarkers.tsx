@@ -114,7 +114,10 @@ export function SidebarDragBoundary(props: {
 export type SidebarSectionPreviewItem = {
   readonly key: string;
   readonly title: string;
-  readonly project: string | null;
+  /** Groups the list by project; consecutive items with the same key share a header. */
+  readonly projectKey: string;
+  readonly projectLabel: string;
+  readonly projectIcon: ReactNode;
   readonly wake: string | null;
   readonly onSelect: () => void;
 };
@@ -173,6 +176,24 @@ export function SidebarSectionHeader(props: {
 
   // Expanding shows the threads in place, so the flyout has nothing left to offer.
   const previewShows = previewEnabled && previewOpen;
+  // Same project, same header: the list reads like the sidebar's project groups.
+  const previewGroups: Array<{
+    key: string;
+    label: string;
+    icon: ReactNode;
+    items: SidebarSectionPreviewItem[];
+  }> = [];
+  for (const item of props.preview?.items ?? []) {
+    const last = previewGroups.at(-1);
+    if (last !== undefined && last.key === item.projectKey) last.items.push(item);
+    else
+      previewGroups.push({
+        key: item.projectKey,
+        label: item.projectLabel,
+        icon: item.projectIcon,
+        items: [item],
+      });
+  }
   const armPreviewOpen = () => {
     if (!previewEnabled) return;
     clearClose();
@@ -224,32 +245,33 @@ export function SidebarSectionHeader(props: {
             onPointerEnter={clearClose}
             onPointerLeave={armPreviewClose}
           >
-            <div className="flex max-h-[min(60vh,22rem)] flex-col gap-0.5 overflow-y-auto p-1">
-              {props.preview !== undefined && props.preview.items.length > 0 ? (
-                props.preview.items.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      setPreviewOpen(false);
-                      item.onSelect();
-                    }}
-                    className="flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
-                  >
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      {item.project !== null ? (
-                        <span className="truncate text-2xs text-muted-foreground">
-                          {item.project}
-                        </span>
-                      ) : null}
-                      <span className="truncate text-sm text-sidebar-foreground">{item.title}</span>
+            <div className="flex max-h-[min(60vh,22rem)] flex-col gap-1 overflow-y-auto p-1">
+              {previewGroups.length > 0 ? (
+                previewGroups.map((group) => (
+                  <div key={group.key} className="flex flex-col gap-px">
+                    <span className="flex items-center gap-1.5 px-2 pt-1.5 pb-1 text-2xs font-medium text-muted-foreground">
+                      {group.icon}
+                      <span className="min-w-0 truncate">{group.label}</span>
                     </span>
-                    {item.wake !== null ? (
-                      <span className="shrink-0 pt-0.5 text-xs text-info-foreground tabular-nums">
-                        {item.wake}
-                      </span>
-                    ) : null}
-                  </button>
+                    {group.items.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setPreviewOpen(false);
+                          item.onSelect();
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-foreground/8 focus-visible:bg-foreground/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+                      >
+                        <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                        {item.wake !== null ? (
+                          <span className="shrink-0 text-xs text-info-foreground tabular-nums">
+                            {item.wake}
+                          </span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
                 ))
               ) : (
                 <span className="px-2 py-1.5 text-xs text-muted-foreground">
