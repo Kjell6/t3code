@@ -1,8 +1,9 @@
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { type ReactNode, useLayoutEffect } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "~/lib/utils";
+import { Popover, PopoverPopup } from "../ui/popover";
 import {
   animateSidebarLayoutChanges,
   sidebarMarkerId,
@@ -110,6 +111,17 @@ export function SidebarDragBoundary(props: {
   );
 }
 
+export type SidebarSectionPreviewItem = {
+  readonly key: string;
+  readonly title: string;
+  readonly project: string | null;
+  readonly wake: string | null;
+  readonly onSelect: () => void;
+};
+
+const PREVIEW_OPEN_DELAY_MS = 400;
+const PREVIEW_CLOSE_DELAY_MS = 180;
+
 export function SidebarSectionHeader(props: {
   marker: "working-header" | "snoozed-header" | "settled-header";
   label: string;
@@ -119,6 +131,11 @@ export function SidebarSectionHeader(props: {
   dragging?: boolean;
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
+  /** Hovering the collapsed header lists its threads, so picking one needs no expand. */
+  preview?: {
+    readonly items: ReadonlyArray<SidebarSectionPreviewItem>;
+    readonly emptyLabel: string;
+  };
 }) {
   const shelf =
     props.marker === "working-header"
@@ -126,22 +143,123 @@ export function SidebarSectionHeader(props: {
       : props.marker === "snoozed-header"
         ? "snoozed"
         : "settled";
+  const previewEnabled = props.preview !== undefined && !props.toggle.expanded;
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const openTimer = useRef<number | null>(null);
+  const closeTimer = useRef<number | null>(null);
+
+  const clearOpen = () => {
+    if (openTimer.current !== null) {
+      window.clearTimeout(openTimer.current);
+      openTimer.current = null;
+    }
+  };
+  const clearClose = () => {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  };
+  // Timers live outside React, so they are cleared when the header goes away.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps hover timers in step with mount: clears them on unmount, nothing else
+  useEffect(
+    () => () => {
+      if (openTimer.current !== null) window.clearTimeout(openTimer.current);
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+
+  // Expanding shows the threads in place, so the flyout has nothing left to offer.
+  const previewShows = previewEnabled && previewOpen;
+  const armPreviewOpen = () => {
+    if (!previewEnabled) return;
+    clearClose();
+    clearOpen();
+    openTimer.current = window.setTimeout(() => setPreviewOpen(true), PREVIEW_OPEN_DELAY_MS);
+  };
+  const armPreviewClose = () => {
+    if (!previewEnabled) return;
+    clearOpen();
+    clearClose();
+    closeTimer.current = window.setTimeout(() => setPreviewOpen(false), PREVIEW_CLOSE_DELAY_MS);
+  };
+
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
       className={cn("relative mx-0.5 h-8", props.className)}
     >
-      <CollapsibleSectionHeader
-        data-sidebar-row={`shelf:${shelf}`}
-        onClick={props.toggle.onToggle}
-        expanded={props.toggle.expanded}
-        tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={`sidebar-${shelf}-shelf-toggle`}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
-      >
-        {props.label}
-      </CollapsibleSectionHeader>
+      <div ref={anchorRef} onPointerEnter={armPreviewOpen} onPointerLeave={armPreviewClose}>
+        <CollapsibleSectionHeader
+          data-sidebar-row={`shelf:${shelf}`}
+          onClick={() => {
+            setPreviewOpen(false);
+            props.toggle.onToggle();
+          }}
+          expanded={props.toggle.expanded}
+          tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
+          data-testid={`sidebar-${shelf}-shelf-toggle`}
+          accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        >
+          {props.label}
+        </CollapsibleSectionHeader>
+      </div>
+      {previewEnabled ? (
+        <Popover
+          open={previewShows}
+          onOpenChange={(open) => {
+            if (!open) setPreviewOpen(false);
+          }}
+        >
+          <PopoverPopup
+            side="right"
+            align="start"
+            sideOffset={6}
+            width="md"
+            padding="none"
+            anchor={anchorRef}
+            onPointerEnter={clearClose}
+            onPointerLeave={armPreviewClose}
+          >
+            <div className="flex max-h-[min(60vh,22rem)] flex-col gap-0.5 overflow-y-auto p-1">
+              {props.preview !== undefined && props.preview.items.length > 0 ? (
+                props.preview.items.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setPreviewOpen(false);
+                      item.onSelect();
+                    }}
+                    className="flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-sidebar-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      {item.project !== null ? (
+                        <span className="truncate text-2xs text-muted-foreground">
+                          {item.project}
+                        </span>
+                      ) : null}
+                      <span className="truncate text-sm text-sidebar-foreground">{item.title}</span>
+                    </span>
+                    {item.wake !== null ? (
+                      <span className="shrink-0 pt-0.5 text-xs text-info-foreground tabular-nums">
+                        {item.wake}
+                      </span>
+                    ) : null}
+                  </button>
+                ))
+              ) : (
+                <span className="px-2 py-1.5 text-xs text-muted-foreground">
+                  {props.preview?.emptyLabel ?? ""}
+                </span>
+              )}
+            </div>
+          </PopoverPopup>
+        </Popover>
+      ) : null}
     </SortableSidebarMarker>
   );
 }
