@@ -261,7 +261,7 @@ export function SidebarSectionHeader(props: {
                           setPreviewOpen(false);
                           item.onSelect();
                         }}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-foreground/8 focus-visible:bg-foreground/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-md ps-4 pe-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-foreground/8 focus-visible:bg-foreground/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
                       >
                         <span className="min-w-0 flex-1 truncate">{item.title}</span>
                         {item.wake !== null ? (
