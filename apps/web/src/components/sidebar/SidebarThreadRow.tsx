@@ -2188,27 +2188,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         <XIcon className="size-3.5" />
                       </SharedTooltipTrigger>
                     ) : null}
-                    {variantAction === "unsnooze" && props.snoozeSupported ? (
-                      <SharedTooltipTrigger
-                        side="right"
-                        render={
-                          <button
-                            type="button"
-                            aria-label={gt`Wake thread now`}
-                            onClick={handleUnsnoozeClick}
-                            onPointerDown={handleActionPointerDown}
-                            className="inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
-                          />
-                        }
-                        label={
-                          <>
-                            <T>Wake thread now</T>
-                          </>
-                        }
-                      >
-                        <AlarmClockOffIcon className="size-3.5" />
-                      </SharedTooltipTrigger>
-                    ) : null}
                     {showSnoozeButton ? (
                       <SnoozeMenuButton
                         open={snoozeMenuOpen}
@@ -2227,7 +2206,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                             aria-label={gt`Settle thread`}
                             onClick={handleSettleClick}
                             onPointerDown={handleActionPointerDown}
-                            className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                            className={cn(
+                              // Wake sits to its right on snoozed rows, so it keeps the edge there.
+                              variantAction !== "unsnooze" && "-mr-1",
+                              "inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground",
+                            )}
                           />
                         }
                         label={
@@ -2238,6 +2221,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       >
                         <CheckIcon className="size-3.5" />
                         <T>Settle</T>
+                      </SharedTooltipTrigger>
+                    ) : null}
+                    {variantAction === "unsnooze" && props.snoozeSupported ? (
+                      <SharedTooltipTrigger
+                        side="right"
+                        render={
+                          <button
+                            type="button"
+                            aria-label={gt`Wake thread now`}
+                            onClick={handleUnsnoozeClick}
+                            onPointerDown={handleActionPointerDown}
+                            className="-mr-1 inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                          />
+                        }
+                        label={
+                          <>
+                            <T>Wake thread now</T>
+                          </>
+                        }
+                      >
+                        <AlarmClockOffIcon className="size-3.5" />
                       </SharedTooltipTrigger>
                     ) : null}
                   </span>
