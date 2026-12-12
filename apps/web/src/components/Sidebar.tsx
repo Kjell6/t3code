@@ -12,6 +12,7 @@ import {
 } from "./chat/threadContextDrag";
 import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
+import { ProjectFavicon } from "./ProjectFavicon";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
@@ -4117,28 +4118,41 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               }}
                               preview={{
                                 emptyLabel: gt`No snoozed threads`,
-                                items: snoozedThreads.map((thread) => ({
-                                  key: scopedThreadKey(
-                                    scopeThreadRef(thread.environmentId, thread.id),
-                                  ),
-                                  title: thread.title,
-                                  project:
-                                    projectDisplayNameByKey.get(
-                                      `${thread.environmentId}:${thread.projectId}`,
-                                    ) ?? null,
-                                  wake:
-                                    thread.snoozedUntil !== null
-                                      ? snoozeWakeLabel(
-                                          thread.snoozedUntil,
-                                          { now: new Date().toISOString() },
-                                          messages,
-                                        )
-                                      : null,
-                                  onSelect: () =>
-                                    navigateToThread(
+                                items: snoozedThreads.map((thread) => {
+                                  const projectKey =
+                                    `${thread.environmentId}:${thread.projectId}` as const;
+                                  const project = projectByKey.get(projectKey) ?? null;
+                                  return {
+                                    key: scopedThreadKey(
                                       scopeThreadRef(thread.environmentId, thread.id),
                                     ),
-                                })),
+                                    title: thread.title,
+                                    projectKey,
+                                    projectLabel: projectDisplayNameByKey.get(projectKey) ?? "",
+                                    projectIcon:
+                                      project !== null ? (
+                                        <ProjectFavicon
+                                          project={project}
+                                          fallbackProjects={
+                                            projectIconFallbacksByKey.get(projectKey) ?? []
+                                          }
+                                          className="size-3.5 shrink-0"
+                                        />
+                                      ) : null,
+                                    wake:
+                                      thread.snoozedUntil !== null
+                                        ? snoozeWakeLabel(
+                                            thread.snoozedUntil,
+                                            { now: new Date().toISOString() },
+                                            messages,
+                                          )
+                                        : null,
+                                    onSelect: () =>
+                                      navigateToThread(
+                                        scopeThreadRef(thread.environmentId, thread.id),
+                                      ),
+                                  };
+                                }),
                               }}
                             />,
                           );
