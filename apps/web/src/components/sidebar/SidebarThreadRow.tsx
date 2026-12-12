@@ -1439,7 +1439,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     if (nextOpen) setSnoozePrepared(true);
     setSnoozeMenuOpen(nextOpen);
   };
-  const hasStatusSlotControls = props.settlementSupported || showSnoozeButton || hasUnsentDraft;
+  const hasStatusSlotControls =
+    props.settlementSupported ||
+    showSnoozeButton ||
+    hasUnsentDraft ||
+    variantAction === "unsnooze";
   const jumpHintLabel = snoozeMenuOpen ? null : props.jumpLabel;
   const handlePrClick = (event: ReactMouseEvent<HTMLElement>, targetUrl?: string) => {
     const url = targetUrl ?? pr?.url ?? currentLinkedPr?.url;
@@ -2484,7 +2488,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
                   )}
                 >
-                  {statusInSlot && statusNode !== null ? (
+                  {variantAction === "unsnooze" && props.snoozeWakeLabelText !== null && !isWoke ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-info-foreground tabular-nums">
+                      <AlarmClockIcon aria-hidden className="size-3" />
+                      {props.snoozeWakeLabelText}
+                    </span>
+                  ) : statusInSlot && statusNode !== null ? (
                     statusNode
                   ) : timeInStatusSlot ? (
                     <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
@@ -2516,6 +2525,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         }
                       >
                         <XIcon className="size-3.5" />
+                      </SharedTooltipTrigger>
+                    ) : null}
+                    {variantAction === "unsnooze" && props.snoozeSupported ? (
+                      <SharedTooltipTrigger
+                        side="right"
+                        render={
+                          <button
+                            type="button"
+                            aria-label={gt`Wake thread now`}
+                            onClick={handleUnsnoozeClick}
+                            onPointerDown={handleActionPointerDown}
+                            className="inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                          />
+                        }
+                        label={
+                          <>
+                            <T>Wake thread now</T>
+                          </>
+                        }
+                      >
+                        <AlarmClockOffIcon className="size-3.5" />
                       </SharedTooltipTrigger>
                     ) : null}
                     {showSnoozeButton ? (
