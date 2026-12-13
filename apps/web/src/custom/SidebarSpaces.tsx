@@ -143,9 +143,10 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
       place(-step * width());
       requestAnimationFrame(() =>
         setTimeout(() => {
+          // Finish first: the re-render's layout effect only resets the track when idle.
+          finish();
           useThreadSelectionStore.getState().clearSelection();
           useUiStateStore.getState().setSidebarProjectScopeKeys([...target.scopeKeys]);
-          finish();
         }, 0),
       );
     };
