@@ -50,6 +50,15 @@ type Gesture =
   // The rest of a stream the swipe does not own, or momentum after a release.
   | { kind: "ignored"; horizontal: boolean };
 
+const wrap = (value: number, size: number) => ((value % size) + size) % size;
+
+/** Where a space sits relative to the current one: 0, then 1, 2, … to the right, and the last
+ *  one at -1, so swiping past either end lands on the other end. */
+function circularOffset(position: number, index: number, size: number) {
+  const distance = wrap(position - index, size);
+  return size > 2 && distance === size - 1 ? -1 : distance;
+}
+
 function withCurrent(spaces: readonly SidebarSpace[], scopeKeys: readonly string[]) {
   const id = spaceIdOf(scopeKeys);
   if (spaces.some((space) => space.id === id)) return spaces;
@@ -77,7 +86,14 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
   useLayoutEffect(() => {
     const kind = gestureRef.current.kind;
     if (kind === "tracking" || kind === "settling") return;
-    if (trackRef.current) trackRef.current.style.transform = `translate3d(${-index * 100}%, 0, 0)`;
+    const track = trackRef.current;
+    if (!track) return;
+    // The new current space now sits at offset 0, so the track goes back to rest.
+    track.dataset.spaceIndex = String(index);
+    track.style.transform = "translate3d(0, 0, 0)";
+    // With two spaces the other one may have been moved to the left for a rightward swipe.
+    for (const element of track.querySelectorAll<HTMLElement>("[data-space-other]"))
+      element.style.translate = "";
   }, [index]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- wheel and trackpad-phase listeners drive the swipe outside React
@@ -92,8 +108,13 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
     let scrollActive = false;
 
     const width = () => root.clientWidth || 1;
-    const place = (atIndex: number, dx: number) => {
-      track.style.transform = `translate3d(calc(${-atIndex * 100}% + ${dx}px), 0, 0)`;
+    const place = (dx: number) => {
+      track.style.transform = `translate3d(${dx}px, 0, 0)`;
+      // Two spaces: the single other one follows the fingers to whichever side opens up.
+      if (readLayout().spaces.length === 2) {
+        const other = track.querySelector<HTMLElement>("[data-space-other]");
+        if (other) other.style.translate = dx > 0 ? "-200%" : "";
+      }
     };
     // Wheel events come faster than frames; paint the latest offset once per frame.
     const setDx = (px: number) => {
@@ -101,12 +122,12 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
       if (paintFrame) return;
       paintFrame = requestAnimationFrame(() => {
         paintFrame = 0;
-        place(readLayout().index, pendingDx);
+        place(pendingDx);
       });
     };
     const neighbor = (step: number) => {
       const { spaces: list, index: at } = readLayout();
-      return list[at + step] ?? null;
+      return list.length < 2 ? null : (list[wrap(at + step, list.length)] ?? null);
     };
 
     const finish = () => {
@@ -119,7 +140,7 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
     const commit = (target: SidebarSpace, step: number) => {
       // The track already shows the target; the store catches up after this frame is painted,
       // so the re-render of the sidebars never lands on an animation frame.
-      place(readLayout().index + step, 0);
+      place(-step * width());
       requestAnimationFrame(() =>
         setTimeout(() => {
           useThreadSelectionStore.getState().clearSelection();
@@ -134,7 +155,6 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
       cancelAnimationFrame(frame);
       cancelAnimationFrame(paintFrame);
       paintFrame = 0;
-      const at = readLayout().index;
       const omega = SPRING_STIFFNESS;
       const x0 = from - to;
       const v0 = velocity * 1000; // px per second
@@ -145,9 +165,9 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
         let x = (x0 + (v0 + omega * x0) * t) * decay;
         const v = (v0 - omega * (v0 + omega * x0) * t) * decay;
         if (Math.sign(x) !== Math.sign(x0) && x0 !== 0) x = 0;
-        place(at, to + x);
+        place(to + x);
         if (Math.abs(x) < 0.5 && Math.abs(v) < 20) {
-          place(at, to);
+          place(to);
           onDone();
         } else frame = requestAnimationFrame(step);
       };
@@ -299,16 +319,17 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
       <div ref={rootRef} data-sidebar-spaces="" className="relative min-h-0 flex-1 overflow-clip">
         <div ref={trackRef} className="absolute inset-0">
           {spaces.map((space, position) => {
-            const offset = position - index;
+            const offset = circularOffset(position, index, spaces.length);
             const active = offset === 0;
             return (
               <div
                 key={space.id}
                 className="absolute inset-y-0 flex w-full flex-col"
+                data-space-other={!active && spaces.length === 2 ? "" : undefined}
                 inert={!active}
                 aria-hidden={active ? undefined : true}
                 style={{
-                  left: `${position * 100}%`,
+                  left: `${offset * 100}%`,
                   // Spaces further than one swipe away are kept rendered, just not painted.
                   visibility: Math.abs(offset) > 1 ? "hidden" : undefined,
                 }}
