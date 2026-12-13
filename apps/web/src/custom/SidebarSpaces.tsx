@@ -1,14 +1,13 @@
 /**
  * Fork-only: Zen-style spaces. Every space is a real, always-rendered sidebar laid out side by
- * side, so a swipe only moves them (CSS var `--space-dx`, no React render) and a switch only
- * hands the interactive flag to an already-mounted sidebar.
+ * side on one track; a swipe only moves that track (one compositor transform per frame, no React
+ * render), and a switch only hands the interactive flag to an already-mounted sidebar.
  */
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import { LayoutGridIcon } from "lucide-react";
-import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 import { useStableCallback } from "../hooks/useStableCallback";
-import { flushSync } from "react-dom";
 
 import ThreadSidebar from "../components/Sidebar";
 import { isMomentumTail } from "../components/HistorySwipeNavigation";
@@ -27,9 +26,11 @@ const AXIS_LOCK_DISTANCE = 8;
 const HORIZONTAL_DOMINANCE = 1.5;
 // Released past this share of the width, the swipe moves on to the next space.
 const COMMIT_FRACTION = 0.3;
-// A flick commits from a shorter distance.
-const FLICK_SPEED = 7;
+// A flick (px per ms) commits from a shorter distance.
+const FLICK_SPEED = 0.6;
 const FLICK_MIN_DISTANCE = 24;
+// The snap is a critically damped spring that starts at the fingers' speed (rad/s).
+const SPRING_STIFFNESS = 24;
 // Past the first or last space the list only gives a little.
 const EDGE_RESISTANCE = 0.25;
 // Without trackpad phase events, this much silence counts as the fingers lifting.
@@ -38,12 +39,16 @@ const RELEASE_SILENCE_MS = 120;
 type Gesture =
   | { kind: "idle" }
   | { kind: "pending"; sumX: number; sumY: number }
-  | { kind: "tracking"; dx: number; sign: number; tail: number[]; recent: number[] }
+  | {
+      kind: "tracking";
+      dx: number;
+      sign: number;
+      tail: number[];
+      samples: { t: number; dx: number }[];
+    }
   | { kind: "settling" }
   // The rest of a stream the swipe does not own, or momentum after a release.
   | { kind: "ignored"; horizontal: boolean };
-
-const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 
 function withCurrent(spaces: readonly SidebarSpace[], scopeKeys: readonly string[]) {
   const id = spaceIdOf(scopeKeys);
@@ -57,6 +62,7 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
   const storedScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
   const liveSpaces = useSyncExternalStore(sidebarSpacesStore.subscribe, sidebarSpacesStore.get);
   const rootRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture>({ kind: "idle" });
   const spaces = withCurrent(liveSpaces, storedScopeKeys);
   const currentId = spaceIdOf(storedScopeKeys);
@@ -66,45 +72,84 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
   );
   const readLayout = useStableCallback(() => ({ spaces, index }));
 
+  // At rest the track shows the current space; during a swipe the gesture owns the transform.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the swipe writes this transform outside React
+  useLayoutEffect(() => {
+    const kind = gestureRef.current.kind;
+    if (kind === "tracking" || kind === "settling") return;
+    if (trackRef.current) trackRef.current.style.transform = `translate3d(${-index * 100}%, 0, 0)`;
+  }, [index]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- wheel and trackpad-phase listeners drive the swipe outside React
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || !isMacPlatform(navigator.platform)) return;
+    const track = trackRef.current;
+    if (!root || !track || !isMacPlatform(navigator.platform)) return;
     let frame = 0;
+    let paintFrame = 0;
+    let pendingDx = 0;
     let silenceTimer = 0;
     let scrollActive = false;
 
-    const setDx = (px: number) => root.style.setProperty("--space-dx", `${px}px`);
     const width = () => root.clientWidth || 1;
+    const place = (atIndex: number, dx: number) => {
+      track.style.transform = `translate3d(calc(${-atIndex * 100}% + ${dx}px), 0, 0)`;
+    };
+    // Wheel events come faster than frames; paint the latest offset once per frame.
+    const setDx = (px: number) => {
+      pendingDx = px;
+      if (paintFrame) return;
+      paintFrame = requestAnimationFrame(() => {
+        paintFrame = 0;
+        place(readLayout().index, pendingDx);
+      });
+    };
     const neighbor = (step: number) => {
       const { spaces: list, index: at } = readLayout();
       return list[at + step] ?? null;
     };
 
     const finish = () => {
+      track.style.willChange = "";
       // Momentum of the finished swipe still arrives; it must not scroll or swipe again.
       gestureRef.current = scrollActive ? { kind: "ignored", horizontal: true } : { kind: "idle" };
       sidebarSpacesStore.hold(false);
     };
 
-    const commit = (target: SidebarSpace) => {
-      flushSync(() => {
-        useThreadSelectionStore.getState().clearSelection();
-        useUiStateStore.getState().setSidebarProjectScopeKeys([...target.scopeKeys]);
-      });
-      setDx(0);
+    const commit = (target: SidebarSpace, step: number) => {
+      // The track already shows the target; the store catches up after this frame is painted,
+      // so the re-render of the sidebars never lands on an animation frame.
+      place(readLayout().index + step, 0);
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          useThreadSelectionStore.getState().clearSelection();
+          useUiStateStore.getState().setSidebarProjectScopeKeys([...target.scopeKeys]);
+          finish();
+        }, 0),
+      );
     };
 
-    const animateTo = (from: number, to: number, onDone: () => void) => {
+    // Critically damped spring from the release position and speed to `to`, never past it.
+    const springTo = (from: number, velocity: number, to: number, onDone: () => void) => {
       cancelAnimationFrame(frame);
-      const distance = Math.abs(to - from);
-      const duration = Math.min(300, Math.max(140, (distance / width()) * 360));
+      cancelAnimationFrame(paintFrame);
+      paintFrame = 0;
+      const at = readLayout().index;
+      const omega = SPRING_STIFFNESS;
+      const x0 = from - to;
+      const v0 = velocity * 1000; // px per second
       const start = performance.now();
       const step = (now: number) => {
-        const t = Math.min(1, (now - start) / duration);
-        setDx(from + (to - from) * easeOutCubic(t));
-        if (t < 1) frame = requestAnimationFrame(step);
-        else onDone();
+        const t = (now - start) / 1000;
+        const decay = Math.exp(-omega * t);
+        let x = (x0 + (v0 + omega * x0) * t) * decay;
+        const v = (v0 - omega * (v0 + omega * x0) * t) * decay;
+        if (Math.sign(x) !== Math.sign(x0) && x0 !== 0) x = 0;
+        place(at, to + x);
+        if (Math.abs(x) < 0.5 && Math.abs(v) < 20) {
+          place(at, to);
+          onDone();
+        } else frame = requestAnimationFrame(step);
       };
       frame = requestAnimationFrame(step);
     };
@@ -113,8 +158,11 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
       const gesture = gestureRef.current;
       if (gesture.kind !== "tracking") return;
       const w = width();
-      const recent = gesture.recent.slice(-3);
-      const speed = recent.length > 0 ? recent.reduce((a, b) => a + b, 0) / recent.length : 0;
+      // Finger speed over the last ~80 ms, in px per ms.
+      const last = gesture.samples.at(-1);
+      const first = gesture.samples.find((sample) => last && last.t - sample.t <= 80);
+      const speed =
+        last && first && last.t > first.t ? (last.dx - first.dx) / (last.t - first.t) : 0;
       // Fingers left (dx < 0) bring in the next space, fingers right the previous one.
       let step = 0;
       if (
@@ -130,13 +178,10 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
       const target = step === 0 ? null : neighbor(step);
       gestureRef.current = { kind: "settling" };
       if (!target) {
-        animateTo(gesture.dx, 0, finish);
+        springTo(gesture.dx, speed, 0, finish);
         return;
       }
-      animateTo(gesture.dx, -step * w, () => {
-        commit(target);
-        finish();
-      });
+      springTo(gesture.dx, speed, -step * w, () => commit(target, step));
     };
 
     const onWheel = (event: WheelEvent) => {
@@ -186,12 +231,13 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
         cancelAnimationFrame(frame);
         // Neighbors must not change under the fingers.
         sidebarSpacesStore.hold(true);
+        track.style.willChange = "transform";
         const tracking: Extract<Gesture, { kind: "tracking" }> = {
           kind: "tracking",
           dx: 0,
           sign: Math.sign(gesture.sumX),
           tail: [],
-          recent: [],
+          samples: [],
         };
         gestureRef.current = tracking;
         applyDelta(tracking, -gesture.sumX);
@@ -213,7 +259,7 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
       const hasTarget = neighbor(gesture.dx + delta < 0 ? 1 : -1) !== null;
       const next = gesture.dx + delta * (hasTarget ? 1 : EDGE_RESISTANCE);
       gesture.dx = Math.max(-w, Math.min(w, next));
-      gesture.recent = [...gesture.recent.slice(-4), delta];
+      gesture.samples = [...gesture.samples.slice(-7), { t: performance.now(), dx: gesture.dx }];
       setDx(gesture.dx);
     };
 
@@ -233,6 +279,7 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
     root.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(paintFrame);
       clearTimeout(silenceTimer);
       sidebarSpacesStore.hold(false);
       unsubscribeBegin?.();
@@ -249,38 +296,38 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
   return (
     <>
       <SidebarChromeHeader isElectron={isElectron} />
-      <div
-        ref={rootRef}
-        data-sidebar-spaces=""
-        className="relative min-h-0 flex-1 overflow-clip"
-        style={{ "--space-dx": "0px" } as CSSProperties}
-      >
-        {spaces.map((space, position) => {
-          const offset = position - index;
-          const active = offset === 0;
-          return (
-            <div
-              key={space.id}
-              className="absolute inset-0 flex flex-col"
-              inert={!active}
-              aria-hidden={active ? undefined : true}
-              style={{
-                transform: `translateX(calc(${offset * 100}% + var(--space-dx)))`,
-                // Spaces further than one swipe away are kept rendered, just not painted.
-                visibility: Math.abs(offset) > 1 ? "hidden" : undefined,
-              }}
-            >
-              <ThreadSidebar
-                routeReveal={routeReveal}
-                space={{ scopeKeys: space.scopeKeys, interactive: active }}
-              />
-            </div>
-          );
-        })}
+      <div ref={rootRef} data-sidebar-spaces="" className="relative min-h-0 flex-1 overflow-clip">
+        <div ref={trackRef} className="absolute inset-0">
+          {spaces.map((space, position) => {
+            const offset = position - index;
+            const active = offset === 0;
+            return (
+              <div
+                key={space.id}
+                className="absolute inset-y-0 flex w-full flex-col"
+                inert={!active}
+                aria-hidden={active ? undefined : true}
+                style={{
+                  left: `${position * 100}%`,
+                  // Spaces further than one swipe away are kept rendered, just not painted.
+                  visibility: Math.abs(offset) > 1 ? "hidden" : undefined,
+                }}
+              >
+                <ThreadSidebar
+                  routeReveal={routeReveal}
+                  space={{ scopeKeys: space.scopeKeys, interactive: active }}
+                />
+              </div>
+            );
+          })}
+        </div>
       </div>
-      {currentId !== ALL_SPACE_ID && spaces.length > 1 ? (
-        <SpaceIndicator spaces={spaces} index={index} onSelect={switchTo} />
-      ) : null}
+      <SpaceIndicator
+        spaces={spaces}
+        index={index}
+        shown={currentId !== ALL_SPACE_ID && spaces.length > 1}
+        onSelect={switchTo}
+      />
       <SidebarChromeFooter />
     </>
   );
@@ -289,38 +336,59 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
 function SpaceIndicator(props: {
   readonly spaces: readonly SidebarSpace[];
   readonly index: number;
+  readonly shown: boolean;
   readonly onSelect: (space: SidebarSpace) => void;
 }) {
+  // Collapses and fades instead of popping, e.g. when swiping back to All projects.
   return (
-    <div className="flex shrink-0 items-center justify-center gap-1 px-2 pt-1.5 pb-0.5">
-      {props.spaces.map((space, position) => {
-        const label = space.group?.displayName ?? (space.id === ALL_SPACE_ID ? "All projects" : "");
-        return (
-          <button
-            key={space.id}
-            type="button"
-            aria-label={label}
-            aria-current={position === props.index ? "true" : undefined}
-            onClick={() => props.onSelect(space)}
-            className={cn(
-              "inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-sidebar-foreground transition-[opacity,background-color]",
-              position === props.index
-                ? "bg-sidebar-row-active opacity-100"
-                : "opacity-45 hover:bg-sidebar-row-hover hover:opacity-90",
-            )}
-          >
-            {space.group ? (
-              <ProjectFavicon
-                project={space.group}
-                fallbackProjects={groupIconFallbacks(space.group.memberProjects, space.group)}
-                className="size-3.5"
-              />
-            ) : (
-              <LayoutGridIcon className="size-3.5" />
-            )}
-          </button>
-        );
-      })}
+    <div
+      inert={!props.shown}
+      aria-hidden={props.shown ? undefined : true}
+      // Only opacity and translate animate; the height changes once (before fading in, after
+      // fading out), so the mounted sidebars above re-layout once instead of every frame.
+      className={cn(
+        "grid shrink-0 ease-out motion-reduce:transition-none",
+        props.shown ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] translate-y-1.5 opacity-0",
+      )}
+      style={{
+        transition: props.shown
+          ? "opacity 220ms, translate 220ms"
+          : "opacity 180ms, translate 180ms, grid-template-rows 0s 180ms",
+      }}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div className="flex shrink-0 items-center justify-center gap-1 px-2 pt-1.5 pb-0.5">
+          {props.spaces.map((space, position) => {
+            const label =
+              space.group?.displayName ?? (space.id === ALL_SPACE_ID ? "All projects" : "");
+            return (
+              <button
+                key={space.id}
+                type="button"
+                aria-label={label}
+                aria-current={position === props.index ? "true" : undefined}
+                onClick={() => props.onSelect(space)}
+                className={cn(
+                  "inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-sidebar-foreground transition-[opacity,background-color]",
+                  position === props.index
+                    ? "bg-sidebar-row-active opacity-100"
+                    : "opacity-45 hover:bg-sidebar-row-hover hover:opacity-90",
+                )}
+              >
+                {space.group ? (
+                  <ProjectFavicon
+                    project={space.group}
+                    fallbackProjects={groupIconFallbacks(space.group.memberProjects, space.group)}
+                    className="size-3.5"
+                  />
+                ) : (
+                  <LayoutGridIcon className="size-3.5" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
