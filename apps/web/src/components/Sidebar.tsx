@@ -140,6 +140,11 @@ import {
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
+  computeOpenSpaces,
+  sidebarSpacesStore,
+  type SidebarSpaceMode,
+} from "../custom/spacesStore";
+import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
 } from "../threadSelectionStore";
@@ -1059,7 +1064,21 @@ function readRouteThreadKey(router: AnyRouter): string | null {
   return ref === null ? null : scopedThreadKey(ref);
 }
 
-export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
+export default function Sidebar({
+  routeReveal: sharedRouteReveal,
+  space,
+}: {
+  routeReveal: SidebarRouteReveal;
+  // Fork: set when the sidebar is one page of the swipeable spaces (custom/SidebarSpaces).
+  space?: SidebarSpaceMode;
+}) {
+  // A page that is not the current space renders its scope only: it never writes app state.
+  const paneMode = space !== undefined && !space.interactive;
+  const [paneRouteReveal] = useState<SidebarRouteReveal>(() => ({
+    observedKey: null,
+    pendingKey: null,
+  }));
+  const routeReveal = paneMode ? paneRouteReveal : sharedRouteReveal;
   const gt = useGT();
   const messages = useMessages();
   const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
@@ -1178,8 +1197,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const environmentMachineById = useEnvironmentMachines();
   const projectGroupsRef = useRef(projectGroups);
-  const persistedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
-  const setPersistedProjectScopeKeys = useUiStateStore((store) => store.setSidebarProjectScopeKeys);
+  const storedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
+  const persistedProjectScopeKeys = space ? space.scopeKeys : storedProjectScopeKeys;
+  const setStoredProjectScopeKeys = useUiStateStore((store) => store.setSidebarProjectScopeKeys);
+  const setPersistedProjectScopeKeys = useStableCallback((keys: readonly string[]) => {
+    if (!paneMode) setStoredProjectScopeKeys(keys);
+  });
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
@@ -1269,6 +1292,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // A selection made under one scope can hold threads the next scope hides.
   // The viewport outlives the scope and does not anchor, so a new list starts at the top.
   const setProjectScopeKeys = useStableCallback((keys: readonly string[]) => {
+    if (paneMode) return;
     clearSelection();
     setPersistedProjectScopeKeys(keys);
     scrollSidebarToTop(sidebarContentRef.current);
@@ -1294,6 +1318,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? allThreads
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
+  // Fork: the current sidebar tells the spaces which projects still hold open chats.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the open-project spaces to the fork's spaces store
+  useEffect(() => {
+    if (paneMode || isSearchingThreads) return;
+    sidebarSpacesStore.set(computeOpenSpaces(threads, projectGroups));
+  }, [isSearchingThreads, paneMode, projectGroups, threads]);
   const listedThreads =
     promotingDraftThreadKeys.length === 0
       ? threads
@@ -2092,14 +2122,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const attemptSettleStable = useStableCallback(attemptSettle);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's settle handler in the module-level settleAndAdvance registry
-  useEffect(() => registerSettleAndAdvance(attemptSettleStable), [attemptSettleStable]);
+  useEffect(
+    () => (paneMode ? undefined : registerSettleAndAdvance(attemptSettleStable)),
+    [attemptSettleStable, paneMode],
+  );
   // Send-and-next stops at the end of the list (new thread) instead of wrapping to the top.
   const planNextThreadStable = useStableCallback(
     (threadRef: ScopedThreadRef) =>
       planForwardNavigation(scopedThreadKey(threadRef), undefined, false) ?? (() => {}),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's list order in the module-level advanceToNextThread registry
-  useEffect(() => registerAdvanceToNextThread(planNextThreadStable), [planNextThreadStable]);
+  useEffect(
+    () => (paneMode ? undefined : registerAdvanceToNextThread(planNextThreadStable)),
+    [paneMode, planNextThreadStable],
+  );
   const settleThreads = (threadKeys: readonly string[]) => {
     const coSettlingKeys = new Set(threadKeys);
     for (const threadKey of threadKeys) {
@@ -3195,7 +3231,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's snooze handler in the module-level snoozeAndAdvance registry
-  useEffect(() => registerSnoozeAndAdvance(attemptSnooze), [attemptSnooze]);
+  useEffect(
+    () => (paneMode ? undefined : registerSnoozeAndAdvance(attemptSnooze)),
+    [attemptSnooze, paneMode],
+  );
 
   const snoozeThreads = async (
     selectedThreads: readonly EnvironmentThreadShell[],
@@ -3908,6 +3947,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to window keydown for thread navigation shortcuts using the current thread list
   useEffect(() => {
+    if (paneMode) return;
     const onWindowKeyDown = (event: KeyboardEvent, capture: boolean) => {
       if (event.defaultPrevented || event.repeat || isCommandPaletteOpen() || isModelPickerOpen()) {
         return;
@@ -3963,6 +4003,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       window.removeEventListener("keydown", onBubbleKeyDown);
     };
   }, [
+    paneMode,
     draftIdByRowKey,
     keybindings,
     navigateToDraft,
@@ -4029,7 +4070,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
     <SidebarFolderDrop>
-      <SidebarChromeHeader isElectron={isElectron} />
+      {space ? null : <SidebarChromeHeader isElectron={isElectron} />}
       <SidebarContent
         ref={sidebarContentRef}
         className={cn(
@@ -4823,7 +4864,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      <SidebarChromeFooter isElectron={isElectron} />
+      {space ? null : <SidebarChromeFooter isElectron={isElectron} />}
     </SidebarFolderDrop>
   );
 }
