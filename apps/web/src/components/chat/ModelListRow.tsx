@@ -1,6 +1,6 @@
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { T, useGT } from "gt-react";
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";
 import { getDisplayModelName } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
@@ -12,6 +12,7 @@ import { textDirection } from "~/textDirection";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { observeResize } from "~/lib/observeResize";
 
 export const ModelListRow = memo(function ModelListRow(props: {
   index: number;
@@ -46,6 +47,18 @@ export const ModelListRow = memo(function ModelListRow(props: {
     name: props.name,
     subProvider: props.subProvider,
   };
+  const displayName = getDisplayModelName(model);
+  const nameRef = useRef<HTMLDivElement>(null);
+  const [nameCutOff, setNameCutOff] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only layout knows whether the name fits
+  useLayoutEffect(() => {
+    const name = nameRef.current;
+    if (!name || !displayName) return;
+    const measure = () =>
+      setNameCutOff(name.scrollHeight > name.clientHeight || name.scrollWidth > name.clientWidth);
+    measure();
+    return observeResize(name, measure);
+  }, [displayName]);
 
   const row = (
     <ComboboxItem
@@ -76,21 +89,26 @@ export const ModelListRow = memo(function ModelListRow(props: {
       />
       <div className="min-w-0 flex-1 text-left">
         <div className="flex min-w-0 items-center gap-2">
-          <div
-            className="line-clamp-2 min-w-0 text-sm font-normal leading-snug wrap-break-word"
-            // Names the row in full on hover only when it is cut off.
-            onPointerEnter={(event) => {
-              const name = event.currentTarget;
-              name.title = name.scrollHeight > name.clientHeight ? getDisplayModelName(model) : "";
-            }}
+          {/* A cut-off name shows in full after a hover. */}
+          <SharedTooltipTrigger
+            render={
+              <div
+                ref={nameRef}
+                className="line-clamp-2 min-w-0 text-sm font-normal leading-snug wrap-break-word"
+              />
+            }
+            label={displayName}
+            side="top"
+            align="start"
+            disabled={!nameCutOff || Boolean(props.disabledReason)}
           >
-            {getDisplayModelName(model)}
+            {displayName}
             {/* The logo is decorative, so name the provider for screen readers. */}
             <span className="sr-only">
               , {props.providerDisplayName}
               {props.subProvider && !props.showSubProvider ? `, ${props.subProvider}` : null}
             </span>
-          </div>
+          </SharedTooltipTrigger>
           {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
           {props.showNewBadge ? (
             <span
