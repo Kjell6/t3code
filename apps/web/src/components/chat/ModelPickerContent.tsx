@@ -508,8 +508,14 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     searchInputRef.current?.focus({ preventScroll: true });
   };
 
+  // While searching, a provider narrows the results; picking it again searches everywhere.
+  const [searchScope, setSearchScope] = useState<ProviderInstanceId | "favorites" | null>(null);
   const handleSelectInstance = (instanceId: ProviderInstanceId | "favorites") => {
-    setSelectedInstanceId(instanceId);
+    if (searchQuery.trim()) {
+      setSearchScope((scope) => (scope === instanceId ? null : instanceId));
+    } else {
+      setSelectedInstanceId(instanceId);
+    }
     // Focusing the search on touch raises the on-screen keyboard on every provider tap.
     if (view.matchMedia("(pointer: coarse)").matches) return;
     view.requestAnimationFrame(() => {
@@ -675,6 +681,18 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       }
     }
     for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
+    for (const instanceId of unitsByTab.keys()) {
+      if (instanceId === "favorites" || subProvidersByInstance.has(instanceId)) continue;
+      const groups = countModelGroups(
+        flatModels.filter((model) => model.instanceId === instanceId),
+      );
+      if (groups > 1) {
+        unitsByTab.set(
+          instanceId,
+          (unitsByTab.get(instanceId) ?? 0) + groups * GROUP_HEADING_UNITS,
+        );
+      }
+    }
     const favoriteGroups = countModelGroups(
       flatModels.filter(
         (model) =>
@@ -719,15 +737,21 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     }
     return [...available, ...disabled];
   })();
-  const showSidebar = !isSearching && sidebarInstanceEntries.length > 0;
+  const showSidebar = sidebarInstanceEntries.length > 0;
   const instanceOrder = instanceEntries.map((entry) => entry.instanceId);
 
   const filteredModels = (() => {
     let result = flatModels;
 
     if (searchQuery.trim()) {
-      const candidates =
-        lockedProvider !== null ? result.filter((m) => matchesLockedProvider(m)) : result;
+      const candidates = result.filter(
+        (m) =>
+          (lockedProvider === null || matchesLockedProvider(m)) &&
+          (searchScope === null ||
+            (searchScope === "favorites"
+              ? favoritesSet.has(providerModelKey(m.instanceId, m.slug))
+              : m.instanceId === searchScope)),
+      );
       const ranked = rankModelPickerSearch(candidates, searchQuery, (model) => ({
         name: model.name,
         slug: model.slug,
@@ -758,14 +782,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       groupFavorites: selectedInstanceId !== "favorites",
       instanceOrder: selectedInstanceId === "favorites" ? instanceOrder : [],
     });
-    return selectedInstanceId === "favorites" ? groupModelsByBackend(sorted) : sorted;
+    return groupModelsByBackend(sorted);
   })();
-  const groupHeadingByKey =
-    isSearching || selectedInstanceId === "favorites"
-      ? modelGroupStarts(filteredModels, (model) =>
-          modelPickerModelKey(model.instanceId, model.slug),
-        )
-      : null;
 
   const legacySection = (() => {
     if (isSearching || selectedInstanceId === "favorites") {
@@ -837,6 +855,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       ...(legacySection.isExpanded ? legacySection.legacyModels : []),
     ];
   })();
+
+  // Tabs with one backend need no heading; Favorites and search always name theirs.
+  const groupHeadingByKey =
+    !subProviderSections &&
+    (isSearching || selectedInstanceId === "favorites" || countModelGroups(visibleModels) > 1)
+      ? modelGroupStarts(visibleModels, (model) =>
+          modelPickerModelKey(model.instanceId, model.slug),
+        )
+      : null;
 
   const selectedEntry =
     selectedInstanceId === "favorites" ? undefined : entryByInstanceId.get(selectedInstanceId);
@@ -1019,7 +1046,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       >
         {showSidebar && (
           <ModelPickerSidebar
-            selectedInstanceId={selectedInstanceId}
+            selectedInstanceId={isSearching ? searchScope : selectedInstanceId}
             onSelectInstance={handleSelectInstance}
             onFocusSearch={focusSearchInput}
             instanceEntries={sidebarInstanceEntries}
@@ -1094,7 +1121,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               placeholder={gt`Search models...`}
               value={searchQuery}
               onChange={(e) => {
-                if (!isSearching) setSearchHeight(pickerContentRef.current?.offsetHeight ?? 0);
+                if (!isSearching) {
+                  setSearchHeight(pickerContentRef.current?.offsetHeight ?? 0);
+                  setSearchScope(null);
+                }
                 setSearchQuery(e.target.value);
               }}
               onKeyDown={(e) => {
