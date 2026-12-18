@@ -29,6 +29,11 @@ import {
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
+import {
+  countModelGroups,
+  groupModelsByBackend,
+  modelGroupStarts,
+} from "~/custom/modelPickerGroups";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
@@ -180,6 +185,7 @@ const MODEL_LIST_ESTIMATED_ITEM_SIZE = 32;
 const ROW_UNITS = 8;
 const ROW_SEPARATOR_UNITS = 0.5;
 const LIST_CHROME_UNITS = 15.5;
+const GROUP_HEADING_UNITS = 8;
 
 function ModelListSeparator() {
   return <div className="h-0.5" />;
@@ -669,6 +675,17 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       }
     }
     for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
+    const favoriteGroups = countModelGroups(
+      flatModels.filter(
+        (model) =>
+          matchesLockedProvider(model) &&
+          favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
+      ),
+    );
+    const favoriteUnits = unitsByTab.get("favorites");
+    if (favoriteUnits !== undefined) {
+      unitsByTab.set("favorites", favoriteUnits + favoriteGroups * GROUP_HEADING_UNITS);
+    }
     for (const [instanceId, subProviders] of subProvidersByInstance) {
       for (const _subProvider of subProviders) addRow(instanceId);
     }
@@ -711,7 +728,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     if (searchQuery.trim()) {
       const candidates =
         lockedProvider !== null ? result.filter((m) => matchesLockedProvider(m)) : result;
-      return rankModelPickerSearch(candidates, searchQuery, (model) => ({
+      const ranked = rankModelPickerSearch(candidates, searchQuery, (model) => ({
         name: model.name,
         slug: model.slug,
         ...(model.shortName ? { shortName: model.shortName } : {}),
@@ -720,6 +737,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         providerDisplayName: model.instanceDisplayName,
         isFavorite: favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
       }));
+      return groupModelsByBackend(ranked);
     }
 
     if (lockedProvider !== null) {
@@ -735,12 +753,19 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       result = result.filter((m) => m.instanceId === selectedInstanceId);
     }
 
-    return sortProviderModelItems(result, {
+    const sorted = sortProviderModelItems(result, {
       favoriteModelKeys: favoritesSet,
       groupFavorites: selectedInstanceId !== "favorites",
       instanceOrder: selectedInstanceId === "favorites" ? instanceOrder : [],
     });
+    return selectedInstanceId === "favorites" ? groupModelsByBackend(sorted) : sorted;
   })();
+  const groupHeadingByKey =
+    isSearching || selectedInstanceId === "favorites"
+      ? modelGroupStarts(filteredModels, (model) =>
+          modelPickerModelKey(model.instanceId, model.slug),
+        )
+      : null;
 
   const legacySection = (() => {
     if (isSearching || selectedInstanceId === "favorites") {
@@ -1229,13 +1254,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 }
                 const disabledReason =
                   getModelDisabledReason?.(model.instanceId, model.slug) ?? null;
-                return (
+                const groupHeading = groupHeadingByKey?.get(modelKey);
+                const row = (
                   <ModelListRow
                     key={modelKey}
                     index={index}
                     slug={model.slug}
                     name={model.name}
-                    subProvider={model.subProvider}
+                    subProvider={
+                      groupHeadingByKey || subProviderSections ? undefined : model.subProvider
+                    }
                     instanceId={model.instanceId}
                     driverKind={model.driverKind}
                     providerDisplayName={model.instanceDisplayName}
@@ -1257,6 +1285,21 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     disabledReason={disabledReason}
                     onToggleFavorite={toggleFavorite}
                   />
+                );
+                if (groupHeading === undefined) return row;
+                return (
+                  <div className="flex flex-col">
+                    <div
+                      aria-hidden="true"
+                      className={cn(
+                        "truncate px-2 pb-1 text-xs font-semibold text-foreground/80",
+                        index === 0 ? "pt-1" : "pt-3",
+                      )}
+                    >
+                      {groupHeading}
+                    </div>
+                    {row}
+                  </div>
                 );
               }}
             />
