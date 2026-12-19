@@ -9,6 +9,22 @@ const SURFACE_STRENGTH = {
   dark: { "--card": 0.04, "--secondary": 0.12, "--muted": 0.12 },
 } as const;
 
+// Answers tint cards with only 11-20 % of these, so brighter hues keep the tints from looking washed out.
+const STATUS_COLORS = {
+  light: {
+    "--success": "#00c27a",
+    "--destructive": "#ff2238",
+    "--warning": "#ff9500",
+    "--info": "#2b7bff",
+  },
+  dark: {
+    "--success": "#10d98a",
+    "--destructive": "#ff3b4d",
+    "--warning": "#ffa31a",
+    "--info": "#3d8bff",
+  },
+} as const;
+
 function parseHex(color: string | undefined): [number, number, number] | null {
   const match = color?.trim().match(/^#([0-9a-f]{6})$/i)?.[1];
   if (!match) return null;
@@ -34,6 +50,7 @@ export function withStrongerSurfaces(theme: HtmlRenderTheme): HtmlRenderTheme {
     ...theme,
     variables: {
       ...theme.variables,
+      ...STATUS_COLORS[theme.appearance],
       ...Object.fromEntries(
         Object.entries(SURFACE_STRENGTH[theme.appearance]).map(([name, amount]) => [
           name,
