@@ -18,6 +18,7 @@ import {
   type ThemeHalves,
   type ThemePreference,
 } from "../themePalette";
+import { withStrongerSurfaces } from "../custom/htmlRenderSurfaces";
 import { useClientSettings } from "./useSettings";
 import { useTheme } from "./useTheme";
 
@@ -42,7 +43,7 @@ export function useHtmlRenderTheme() {
   );
   const sans = useClientSettings((settings) => settings.fontFamilySans);
   const mono = useClientSettings((settings) => settings.fontFamilyCode);
-  return htmlRenderTheme(
+  const renderTheme = htmlRenderTheme(
     Object.fromEntries(
       Object.entries(colors).map(([role, color]) => [role, themeColorToHex(color) ?? color]),
     ) as typeof colors,
@@ -52,6 +53,7 @@ export function useHtmlRenderTheme() {
       mono: appearanceFontStack(mono, HTML_RENDER_DEFAULT_FONTS.mono),
     },
   );
+  return withStrongerSurfaces(renderTheme);
 }
 
 const htmlPreviewThemeEnabledAtom = Atom.family((environmentId: EnvironmentId) =>
