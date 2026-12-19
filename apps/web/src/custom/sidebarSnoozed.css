@@ -1,4 +1,5 @@
-/* Hairlines between snoozed chats. They sit in the 1px gap between rows, so no row moves. */
+/* Hairlines between snoozed chats, on the top edge of each later row. Rows skip offscreen
+   painting with content-visibility, which clips anything drawn outside them. */
 li[data-sidebar-section="snoozed"] + li[data-sidebar-section="snoozed"] {
   position: relative;
 }
@@ -7,7 +8,8 @@ li[data-sidebar-section="snoozed"] + li[data-sidebar-section="snoozed"]::before 
   content: "";
   position: absolute;
   inset-inline: 0.625rem;
-  top: -1px;
+  top: 0;
+  z-index: 1;
   height: 1px;
   background: color-mix(in srgb, var(--sidebar-foreground) 12%, transparent);
   pointer-events: none;
