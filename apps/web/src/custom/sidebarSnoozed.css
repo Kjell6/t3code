@@ -1,0 +1,14 @@
+/* Hairlines between snoozed chats. They sit in the 1px gap between rows, so no row moves. */
+li[data-sidebar-section="snoozed"] + li[data-sidebar-section="snoozed"] {
+  position: relative;
+}
+
+li[data-sidebar-section="snoozed"] + li[data-sidebar-section="snoozed"]::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0.625rem;
+  top: -1px;
+  height: 1px;
+  background: color-mix(in srgb, var(--sidebar-foreground) 12%, transparent);
+  pointer-events: none;
+}

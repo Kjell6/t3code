@@ -14,6 +14,7 @@ import { whenLocaleReady } from "./i18n/runtime";
 import { chunkLoadState } from "./lib/chunkReloadGuard";
 import { startForkUpdate } from "./custom/forkUpdate";
 import { startSidebarGlass } from "./custom/sidebarGlass";
+import "./custom/sidebarSnoozed.css";
 
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
