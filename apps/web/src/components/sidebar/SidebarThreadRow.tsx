@@ -1293,10 +1293,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   if (snoozeMenuOpenRaw && !showSnoozeButton) setSnoozeMenuOpen(false);
   const snoozeMenuOpen = snoozeMenuOpenRaw && showSnoozeButton;
   const hasStatusSlotControls =
-    props.settlementSupported ||
-    showSnoozeButton ||
-    hasUnsentDraft ||
-    variantAction === "unsnooze";
+    props.settlementSupported || showSnoozeButton || hasUnsentDraft || variantAction === "unsnooze";
   const jumpHintLabel = snoozeMenuOpen ? null : props.jumpLabel;
   const handlePrClick = (event: ReactMouseEvent<HTMLElement>, targetUrl?: string) => {
     const url = targetUrl ?? pr?.url ?? currentLinkedPr?.url;
@@ -2266,10 +2263,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     "flex items-center self-center justify-self-end tabular-nums text-secondary-label",
                   )}
                 >
-                  {variantAction === "unsnooze" && props.snoozeWakeLabelText !== null && !isWoke ? (
+                  {variantAction === "unsnooze" && props.snoozedUntil !== null && !isWoke ? (
                     <span className="inline-flex items-center gap-1 text-xs text-info-foreground tabular-nums">
                       <AlarmClockIcon aria-hidden className="size-3" />
-                      {props.snoozeWakeLabelText}
+                      <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
                   ) : statusInSlot && statusNode !== null ? (
                     statusNode

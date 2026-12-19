@@ -350,7 +350,7 @@ export function SidebarSpaces({ routeReveal }: { routeReveal: SidebarRouteReveal
         shown={currentId !== ALL_SPACE_ID && spaces.length > 1}
         onSelect={switchTo}
       />
-      <SidebarChromeFooter />
+      <SidebarChromeFooter isElectron={isElectron} />
     </>
   );
 }

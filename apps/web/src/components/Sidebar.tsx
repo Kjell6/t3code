@@ -245,7 +245,12 @@ import {
 import { SidebarPointerSensor } from "./Sidebar.pointer";
 import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
-import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
+import {
+  pickSnoozePreset,
+  resolveSnoozePresets,
+  snoozeWakeLabel,
+  type SnoozePreset,
+} from "./Sidebar.snooze";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
@@ -4145,10 +4150,7 @@ export default function Sidebar({
                           groupTint={
                             groupTintEnabled ? groupIconColor(outline?.group.icon) : undefined
                           }
-                          layout={
-                            outline?.differences.layout ??
-                            (section === "snoozed" ? snoozedRowLayout : rowLayout)
-                          }
+                          layout={section === "snoozed" ? snoozedRowLayout : rowLayout}
                           section={section}
                           navigationParent={
                             outline?.id ??
