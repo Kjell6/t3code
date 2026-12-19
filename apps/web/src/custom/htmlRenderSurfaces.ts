@@ -5,8 +5,8 @@ import type { HtmlRenderTheme } from "@t3tools/shared/htmlRender";
 // gets a light tint and --secondary a stronger one. Each value is how far the
 // surface is pulled from the background toward the text.
 const SURFACE_STRENGTH = {
-  light: { "--card": 0.03, "--secondary": 0.05, "--muted": 0.05 },
-  dark: { "--card": 0.04, "--secondary": 0.07, "--muted": 0.07 },
+  light: { "--card": 0.03, "--secondary": 0.1, "--muted": 0.1 },
+  dark: { "--card": 0.04, "--secondary": 0.12, "--muted": 0.12 },
 } as const;
 
 function parseHex(color: string | undefined): [number, number, number] | null {
