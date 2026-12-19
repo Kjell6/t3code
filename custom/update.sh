@@ -52,7 +52,7 @@ fi
 [[ -z $(git status --porcelain) ]] || handoff "Die Arbeitskopie hat ungesicherte Änderungen."
 git rebase -q "$tag" || handoff "git rebase $tag hat Konflikte."
 vp i || handoff "vp i ist fehlgeschlagen."
-vp run --filter @t3tools/web typecheck >/dev/null || handoff "Der Typecheck ist fehlgeschlagen."
+vp exec effect-tsgo vp check apps/web/src >/dev/null || handoff "Der Typecheck ist fehlgeschlagen."
 custom/build.sh >/dev/null || handoff "Der Build ist fehlgeschlagen."
 git push -q --force-with-lease origin glass || echo "push failed (the local build is in place)"
 echo "done: frontend now on $tag"
