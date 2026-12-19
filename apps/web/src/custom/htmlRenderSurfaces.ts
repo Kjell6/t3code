@@ -1,9 +1,9 @@
 import type { HtmlRenderTheme } from "@t3tools/shared/htmlRender";
 
-// Answer pages draw their cards with these, and the stock values sit almost on
-// the page background. Each is pulled this far from the background toward the text.
-const SURFACE_STRENGTH = { light: 0.055, dark: 0.085 } as const;
-const SURFACE_VARIABLES = ["--card", "--secondary", "--muted"] as const;
+// Answer pages draw their main cards with these, and the stock values sit almost on
+// the page background. --card stays light for the boxes inside them.
+const SURFACE_STRENGTH = { light: 0.03, dark: 0.05 } as const;
+const SURFACE_VARIABLES = ["--secondary", "--muted"] as const;
 
 function parseHex(color: string | undefined): [number, number, number] | null {
   const match = color?.trim().match(/^#([0-9a-f]{6})$/i)?.[1];
