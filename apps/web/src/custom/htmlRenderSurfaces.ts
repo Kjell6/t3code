@@ -1,9 +1,13 @@
 import type { HtmlRenderTheme } from "@t3tools/shared/htmlRender";
 
-// Answer pages draw their main cards with these, and the stock values sit almost on
-// the page background. --card stays light for the boxes inside them.
-const SURFACE_STRENGTH = { light: 0.03, dark: 0.05 } as const;
-const SURFACE_VARIABLES = ["--secondary", "--muted"] as const;
+// Stock surfaces sit almost on the page background. Answers use --card for cards
+// on the page and --secondary for both main cards and chips on cards, so --card
+// gets a light tint and --secondary a stronger one. Each value is how far the
+// surface is pulled from the background toward the text.
+const SURFACE_STRENGTH = {
+  light: { "--card": 0.03, "--secondary": 0.05, "--muted": 0.05 },
+  dark: { "--card": 0.04, "--secondary": 0.07, "--muted": 0.07 },
+} as const;
 
 function parseHex(color: string | undefined): [number, number, number] | null {
   const match = color?.trim().match(/^#([0-9a-f]{6})$/i)?.[1];
@@ -26,12 +30,16 @@ export function withStrongerSurfaces(theme: HtmlRenderTheme): HtmlRenderTheme {
   const background = parseHex(theme.variables["--background"]);
   const foreground = parseHex(theme.variables["--foreground"]);
   if (!background || !foreground) return theme;
-  const surface = mix(background, foreground, SURFACE_STRENGTH[theme.appearance]);
   return {
     ...theme,
     variables: {
       ...theme.variables,
-      ...Object.fromEntries(SURFACE_VARIABLES.map((name) => [name, surface])),
+      ...Object.fromEntries(
+        Object.entries(SURFACE_STRENGTH[theme.appearance]).map(([name, amount]) => [
+          name,
+          mix(background, foreground, amount),
+        ]),
+      ),
     },
   };
 }
