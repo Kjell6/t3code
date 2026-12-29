@@ -10,7 +10,7 @@ This fork only changes the **web frontend**. It runs in the official T3 Code des
 - `apps/web/src/custom/sidebarGlass.ts`: the sidebar shows the real wallpaper behind it,
   blurred. The window is opaque, so this is emulated with a live capture of the wallpaper
   layer behind the sidebar.
-- `apps/web/src/main.tsx`: two lines that start it (the only upstream file touched).
+- `apps/web/src/main.tsx`: starts the wallpaper capture.
 - `custom/sidebar-glass/`: the capture helper (Swift). Install with `custom/sidebar-glass/install.sh`.
 
 ## How the capture works
@@ -19,8 +19,11 @@ The frontend runs `~/.t3/sidebar-glass/capture` in a short-lived terminal on the
 server, so it uses T3 Code's own Screen Recording permission (no permission entry, no daemon).
 The helper writes `~/.t3/sidebar-glass/strip.json` (a blurred 16 × 384 JPEG); the frontend
 reads it with `projects.readFile`. It captures at start, on focus/visibility, after wake, when the
-window moves or the sidebar resizes, and every minute while visible. Nothing runs while the app
-is closed.
+window moves or the sidebar resizes, and every minute while visible. The refresh button beside
+the history arrows requests a capture immediately. If macOS omits the wallpaper from the visible
+windows or display capture fails, the helper looks up the wallpaper window for that display
+including offscreen windows and captures it directly. This fallback can lag behind wallpaper
+changes. Nothing runs while the app is closed.
 
 ## Build and use
 

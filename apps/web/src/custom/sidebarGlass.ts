@@ -57,35 +57,47 @@ async function readResult(seq: string): Promise<string | null> {
   return null;
 }
 
-let running = false;
+let running: Promise<boolean> | undefined;
 let pending = false;
 let seqCounter = 0;
 
-async function capture(): Promise<void> {
+async function captureOnce(): Promise<boolean> {
+  const rect = sidebarScreenRect();
+  if (!localEnvironmentId() || !rect) return false;
+  const seq = `${Date.now()}-${++seqCounter}`;
+  const close = await runInServerShell("glass", `${HELPER} ${rect.join(" ")} ${seq} ${OUTPUT}`);
+  if (!close) return false;
+  try {
+    const jpeg = await readResult(seq);
+    if (!jpeg) return false;
+    applyImage(jpeg);
+    localStorage.setItem(STORAGE_KEY, jpeg);
+    return true;
+  } finally {
+    await close();
+  }
+}
+
+function capture(): Promise<boolean> {
   if (running) {
     pending = true;
-    return;
+    return running;
   }
-  const rect = sidebarScreenRect();
-  if (!localEnvironmentId() || !rect) return;
-  running = true;
-  const seq = `${Date.now()}-${++seqCounter}`;
-  try {
-    const close = await runInServerShell("glass", `${HELPER} ${rect.join(" ")} ${seq} ${OUTPUT}`);
-    if (!close) return;
-    const jpeg = await readResult(seq);
-    if (jpeg) {
-      applyImage(jpeg);
-      localStorage.setItem(STORAGE_KEY, jpeg);
-    }
-    await close();
-  } finally {
-    running = false;
-    if (pending) {
-      pending = false;
-      void capture();
-    }
-  }
+  running = captureOnce()
+    .catch(() => false)
+    .finally(() => {
+      running = undefined;
+      if (pending) {
+        pending = false;
+        void capture();
+      }
+    });
+  return running;
+}
+
+export function refreshSidebarGlass(): Promise<boolean> {
+  clearTimeout(settleTimer);
+  return running ?? capture();
 }
 
 let settleTimer: ReturnType<typeof setTimeout> | undefined;

@@ -1,4 +1,7 @@
 import {
+  CheckIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
@@ -7,10 +10,11 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
+import { refreshSidebarGlass } from "../../custom/sidebarGlass";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { isHomeDraftOpen } from "../../homeDraft";
@@ -93,6 +97,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
             <div className="hidden items-center md:flex">
               <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
               <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
+              <SidebarGlassButton onBackdrop={backdropVariant !== null} />
             </div>
           ) : null}
         </div>
@@ -132,6 +137,50 @@ export function SidebarBrandWidthProbe({
         {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
       </div>
     </div>
+  );
+}
+
+function SidebarGlassButton({ onBackdrop }: { onBackdrop: boolean }) {
+  const gt = useGT();
+  const [status, setStatus] = useState<"idle" | "busy" | "done" | "error">("idle");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Cancel the feedback timer on retry or unmount.
+  useEffect(() => {
+    if (status !== "done" && status !== "error") return;
+    const timer = setTimeout(() => setStatus("idle"), status === "done" ? 1500 : 6000);
+    return () => clearTimeout(timer);
+  }, [status]);
+  const label = {
+    idle: gt`Refresh sidebar wallpaper`,
+    busy: gt`Refreshing sidebar wallpaper…`,
+    done: gt`Sidebar wallpaper updated`,
+    error: gt`Wallpaper capture failed. Click to retry.`,
+  }[status];
+  const Icon =
+    status === "done" ? CheckIcon : status === "error" ? TriangleAlertIcon : RefreshCwIcon;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          aria-label={label}
+          aria-busy={status === "busy"}
+          className={cn(
+            "[-webkit-app-region:no-drag]",
+            onBackdrop && "relative top-auto translate-y-0",
+          )}
+          disabled={status === "busy"}
+          onClick={async () => {
+            setStatus("busy");
+            setStatus((await refreshSidebarGlass()) ? "done" : "error");
+          }}
+          size="icon-sm"
+          variant={onBackdrop ? "media-navigation" : "ghost"}
+        />
+      }
+      label={label}
+      side="bottom"
+    >
+      <Icon className={cn("size-3", status === "busy" && "motion-safe:animate-spin")} />
+    </SharedTooltipTrigger>
   );
 }
 

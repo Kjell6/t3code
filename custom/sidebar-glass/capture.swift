@@ -52,13 +52,30 @@ Task {
         else { throw NSError(domain: "sidebar-glass", code: 3, userInfo: [NSLocalizedDescriptionKey: "no display under the sidebar"]) }
         // Capturing the wallpaper window alone returns a stale buffer for minutes after a
         // wallpaper change, so capture the display and exclude everything else.
-        let others = content.windows.filter { $0.owningApplication?.bundleIdentifier != "com.apple.wallpaper.agent" }
+        func isWallpaper(_ window: SCWindow) -> Bool {
+            window.owningApplication?.bundleIdentifier == "com.apple.wallpaper.agent"
+                && window.frame == display.frame
+        }
         let config = SCStreamConfiguration()
         config.width = display.width
         config.height = display.height
         config.showsCursor = false
-        let full = try await SCScreenshotManager.captureImage(
-            contentFilter: SCContentFilter(display: display, excludingWindows: others), configuration: config)
+        let full: CGImage
+        do {
+            guard content.windows.contains(where: isWallpaper) else {
+                throw NSError(domain: "sidebar-glass", code: 8)
+            }
+            let others = content.windows.filter { !isWallpaper($0) }
+            full = try await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(display: display, excludingWindows: others), configuration: config)
+        } catch {
+            // macOS sometimes marks the active display's wallpaper offscreen. With no
+            // wallpaper in the display filter we otherwise get grey or SCStreamError -3811.
+            let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            guard let wallpaper = all.windows.first(where: isWallpaper) else { throw error }
+            full = try await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(desktopIndependentWindow: wallpaper), configuration: config)
+        }
         let scale = CGFloat(full.width) / display.frame.width
         let visible = rect.intersection(display.frame)
         let crop = CGRect(x: (visible.minX - display.frame.minX) * scale, y: (visible.minY - display.frame.minY) * scale,
@@ -118,8 +135,6 @@ CGImageDestinationAddImage(dest, out.makeImage()!, [kCGImageDestinationLossyComp
 guard CGImageDestinationFinalize(dest) else { fail(6, "jpeg encode failed") }
 
 let json: [String: Any] = ["seq": seq, "luma": (luma * 10).rounded() / 10, "jpeg": (jpeg as Data).base64EncodedString()]
-let tmp = outURL.appendingPathExtension("tmp")
 do {
-    try JSONSerialization.data(withJSONObject: json).write(to: tmp)
-    _ = try FileManager.default.replaceItemAt(outURL, withItemAt: tmp)
+    try JSONSerialization.data(withJSONObject: json).write(to: outURL, options: .atomic)
 } catch { fail(7, "write failed: \(error)") }
