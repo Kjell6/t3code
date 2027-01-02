@@ -592,7 +592,6 @@ const SETTINGS_ROWS = [
     title: msg("T3 Captains"),
     to: "/settings/labs",
     scope: "environment-defaults",
-    hiddenOnly: true,
     searchTerms: [
       msg("beta captain coordinator orchestrator manager agents delegate threads message user"),
     ],
@@ -2053,6 +2052,7 @@ const SETTINGS_SUBSECTIONS = {
     title: msg("Beta"),
     rows: [
       "thread-groups",
+      "captains",
       "broadcast-mode",
       "thread-popout-windows",
       "guest-links",
@@ -2064,7 +2064,7 @@ const SETTINGS_SUBSECTIONS = {
   },
   "hidden-settings": {
     title: hiddenSettingsTitle,
-    rows: ["captains", "fold-background-updates"],
+    rows: ["fold-background-updates"],
   },
   about: {
     title: msg("App"),

@@ -36,6 +36,7 @@ export function LabsSettingsPanel() {
     <SettingsPageContainer banner={<LabsNotice />}>
       <SettingsSection {...subsection("beta")}>
         <ThreadGroupsRow />
+        <CaptainsRow />
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
         {/* Clerk is only mounted when this build has T3 Connect. */}
@@ -52,7 +53,9 @@ export function LabsSettingsPanel() {
 
 function HiddenSettingsSection() {
   const subsection = useSettingsSubsection();
-  const settings = useHiddenSettingsState();
+  const state = useHiddenSettingsState();
+  // Fork: Captains is a normal Labs row, so it no longer unlocks the hidden section.
+  const settings = { ...state, captainsEnabled: false };
   if (!hiddenSettingsVisible(settings)) return null;
   return (
     <SettingsSection
@@ -69,7 +72,6 @@ function HiddenSettingsSection() {
         ) : null
       }
     >
-      <CaptainsRow />
       <FoldBackgroundUpdatesRow />
     </SettingsSection>
   );
